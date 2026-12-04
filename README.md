@@ -35,6 +35,12 @@ The download is about 15 MB the first time (most of it is Python itself); the br
 caches it after that. Leagues, seasons and statistics are saved in the visitor's browser
 (IndexedDB), separately for each visitor.
 
+## The modern look
+
+The page shows the game in a modern 16:9 style by default (`modern.js`, with the Inter
+fonts in `fonts/`, under the SIL Open Font License). **Classic look** (or Ctrl+L) switches
+to the original 1989 picture; the choice is remembered in the browser.
+
 ## Requirements
 
 A desktop browser from the last few years (Chrome, Edge, Firefox, Safari) and a keyboard.

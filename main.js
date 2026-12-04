@@ -1,5 +1,6 @@
 // The page: starts the game's worker, sends it keys, shows its frames and plays its sound.
-import { FAST, KEYS_WRITTEN, RING, RING_SIZE, SLOTS } from './control.js';
+import { CLASSIC, FAST, KEYS_WRITTEN, RING, RING_SIZE, SLOTS } from './control.js';
+import { ModernCanvas } from './modern.js';
 
 const WIDTH = 640;
 const HEIGHT = 200;
@@ -24,8 +25,12 @@ const SCAN = {
 for (let n = 1; n <= 10; n++) SCAN['F' + n] = 0x3A + n;
 
 const canvas = document.getElementById('screen');
-const context = canvas.getContext('2d');
+const classicCanvas = document.getElementById('classic');
+const context = classicCanvas.getContext('2d');
 const image = context.createImageData(WIDTH, HEIGHT);
+const modern = new ModernCanvas(canvas);
+const frameBox = document.getElementById('frame');
+const lookButton = document.getElementById('look');
 const overlay = document.getElementById('overlay');
 const message = document.getElementById('message');
 const startButton = document.getElementById('start');
@@ -34,6 +39,9 @@ const muteButton = document.getElementById('mute');
 const fullButton = document.getElementById('fullscreen');
 
 let control = null;
+let framesShown = 0;
+// Frames drawn so far, for checking the frame rate (in the console: nflFramesShown()).
+window.nflFramesShown = () => framesShown;
 let audio = null;
 let gain = null;
 let nextSoundTime = 0;
@@ -69,7 +77,20 @@ function sendKey(scan, down) {
 	Atomics.store(control, KEYS_WRITTEN, (written + 1) | 0);
 }
 
+function setClassic(on) {
+	frameBox.classList.toggle('classic', on);
+	lookButton.setAttribute('aria-pressed', String(on));
+	if (control) Atomics.store(control, CLASSIC, on ? 1 : 0);
+	try { localStorage.setItem('nfl-look', on ? 'classic' : 'modern'); } catch (err) { /* private mode */ }
+}
+
 function onKey(event) {
+	if (event.code === 'KeyL' && event.ctrlKey) {
+		// Ctrl+L switches the look (the game's own keys stay free).
+		event.preventDefault();
+		if (event.type === 'keydown' && !event.repeat) setClassic(!frameBox.classList.contains('classic'));
+		return;
+	}
 	const scan = SCAN[event.code];
 	if (scan === undefined || !control) return;
 	event.preventDefault();
@@ -117,18 +138,58 @@ async function start() {
 	gain.connect(audio.destination);
 	const shared = new SharedArrayBuffer(SLOTS * 4);
 	control = new Int32Array(shared);
+	setClassic(frameBox.classList.contains('classic'));
+	await ModernCanvas.loadFonts();
 	const worker = new Worker('worker.js', { type: 'module' });
 	worker.onmessage = (event) => {
 		const msg = event.data;
 		if (msg.type === 'status') show(msg.text);
 		else if (msg.type === 'running') { overlay.hidden = true; canvas.focus(); }
-		else if (msg.type === 'frame') draw(msg.rgb);
+		else if (msg.type === 'frame') { draw(msg.rgb); framesShown++; }
+		else if (msg.type === 'modern') { modern.draw(msg.commands, msg.rgb); framesShown++; }
 		else if (msg.type === 'sound') play(msg.samples);
 		else if (msg.type === 'exit') show('The game has ended. Reload the page to play again.');
 		else if (msg.type === 'error') show('The game stopped: ' + msg.text, true);
 	};
-	worker.onerror = (event) => show('The game could not start: ' + event.message, true);
+	let loaded = false;
+	worker.addEventListener('message', (event) => { if (event.data.type === 'loaded') loaded = true; });
+	worker.onerror = (event) => {
+		event.preventDefault();
+		if (event.message) show('The game stopped: ' + event.message, true);
+		else if (!loaded) diagnose().then((why) => show('The game could not start: ' + why, true));
+	};
 	worker.postMessage({ type: 'start', shared, sampleRate: audio.sampleRate });
+}
+
+// Why the worker script did not load: browsers give no reason, so check the files.
+async function diagnose() {
+	const files = [
+		['worker.js', 'javascript'], ['control.js', 'javascript'],
+		['pyodide/pyodide.mjs', 'javascript'], ['pyodide/pyodide.asm.mjs', 'javascript'],
+		['pyodide/pyodide.asm.wasm', 'wasm'], ['pyodide/python_stdlib.zip', ''],
+		['nfl_challenge.zip', ''],
+	];
+	for (const [file, type] of files) {
+		let response;
+		try {
+			response = await fetch(file, { method: 'HEAD', cache: 'no-store' });
+		} catch (err) {
+			return file + ' could not be fetched (' + err.message + ').';
+		}
+		if (!response.ok) {
+			return file + ' is missing on the server (' + response.status + '). Upload the whole ' +
+				'folder, including the pyodide/ folder.';
+		}
+		const got = response.headers.get('content-type') || '';
+		if (type && !got.includes(type)) {
+			return 'the server sends ' + file + ' as "' + (got || 'no type') + '". It must be ' +
+				(type === 'wasm' ? 'application/wasm' : 'text/javascript') + ' (set the type for .' +
+				file.split('.').pop() + ' files on the server).';
+		}
+	}
+	if (!('Worker' in window)) return 'this browser has no Web Workers.';
+	return 'this browser cannot run module workers (needs Chrome 80, Firefox 114, Safari 15 or ' +
+		'newer). Browser: ' + navigator.userAgent;
 }
 
 startButton.addEventListener('click', start);
@@ -141,6 +202,11 @@ fastButton.addEventListener('click', () => {
 	fastButton.setAttribute('aria-pressed', String(on));
 	canvas.focus();
 });
+lookButton.addEventListener('click', () => {
+	setClassic(!frameBox.classList.contains('classic'));
+	canvas.focus();
+});
+try { if (localStorage.getItem('nfl-look') === 'classic') setClassic(true); } catch (err) { /* private mode */ }
 muteButton.addEventListener('click', () => {
 	muted = !muted;
 	muteButton.setAttribute('aria-pressed', String(muted));

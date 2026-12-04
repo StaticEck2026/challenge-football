@@ -20,7 +20,7 @@
 		min-height: 100vh;
 		background: var(--bg);
 		color: var(--text);
-		font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+		font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -30,20 +30,24 @@
 	h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: 0.02em; }
 	#frame {
 		position: relative;
-		width: min(100%, 960px);
-		aspect-ratio: 4 / 3;
-		background: #000;
-		border-radius: 6px;
+		width: min(100%, 1280px, calc((100vh - 170px) * 16 / 9));
+		min-width: min(100%, 480px);
+		aspect-ratio: 16 / 9;
+		background: #05070c;
+		border-radius: 8px;
 		overflow: hidden;
 	}
-	#frame:fullscreen { width: auto; height: 100vh; border-radius: 0; margin: auto; }
-	#screen {
+	#frame.classic { width: min(100%, 960px, calc((100vh - 170px) * 4 / 3)); aspect-ratio: 4 / 3; background: #000; }
+	#frame:fullscreen { width: 100vw; height: 100vh; border-radius: 0; margin: auto; aspect-ratio: auto; }
+	#screen, #classic {
 		width: 100%;
 		height: 100%;
 		display: block;
-		image-rendering: pixelated;
 		outline: none;
 	}
+	#classic { image-rendering: pixelated; }
+	#frame.classic #screen, #frame:not(.classic) #classic { display: none; }
+	#frame.classic:fullscreen #classic { width: auto; height: 100vh; aspect-ratio: 4 / 3; margin: auto; }
 	#overlay {
 		position: absolute;
 		inset: 0;
@@ -87,13 +91,15 @@
 <body>
 	<h1>NFL Challenge</h1>
 	<div id="frame">
-		<canvas id="screen" width="640" height="200" tabindex="0" aria-label="Game screen"></canvas>
+		<canvas id="screen" width="1280" height="720" tabindex="0" aria-label="Game screen"></canvas>
+		<canvas id="classic" width="640" height="200" tabindex="0" aria-label="Game screen, original look"></canvas>
 		<div id="overlay">
 			<div id="message">The game runs in your browser. It needs a keyboard.</div>
 			<button id="start" disabled>Play</button>
 		</div>
 	</div>
 	<div class="controls">
+		<button id="look" aria-pressed="false" title="Ctrl+L">Classic look</button>
 		<button id="fast" aria-pressed="false">Fast-forward</button>
 		<button id="mute" aria-pressed="false">Mute</button>
 		<button id="fullscreen">Full screen</button>
@@ -104,6 +110,8 @@
 		the right-hand side is the numeric keypad, and the top-row digits stand in for it on
 		keyboards without one.
 		Leagues, seasons and statistics are kept in this browser.
+		<kbd>Ctrl</kbd>+<kbd>L</kbd> or <em>Classic look</em> switches between the modern look and
+		the original 1989 picture.
 	</div>
 	<script type="module" src="main.js"></script>
 </body>
